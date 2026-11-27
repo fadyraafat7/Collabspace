@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Form'
@@ -44,7 +45,7 @@ function TaskForm({ onClose, task, projectId, defaultStatus }: Props) {
     setForm((f) => ({ ...f, [key]: e.target.value }))
 
   const save = useMut(
-    () => {
+    async () => {
       const body = {
         ...form,
         project_id: Number(form.project_id),
@@ -52,7 +53,12 @@ function TaskForm({ onClose, task, projectId, defaultStatus }: Props) {
         assigned_to: toId(form.assigned_to),
         due_date: form.due_date || null,
       }
-      return task ? tasksApi.update(task.id, body) : tasksApi.create(body)
+      if (!task) return tasksApi.create(body)
+      // Reassignment has its own endpoint (it notifies the new assignee); everything else is a plain update.
+      const { assigned_to, team_id, ...details } = body
+      const updated = await tasksApi.update(task.id, details)
+      const reassigned = assigned_to !== (task.assigned_to ?? task.assignee?.id ?? null) || team_id !== (task.team_id ?? null)
+      return reassigned ? tasksApi.assign(task.id, { assigned_to, team_id }) : updated
     },
     {
       invalidate: [['tasks'], ['kanban'], ['dashboard'], ['project']],
@@ -62,6 +68,13 @@ function TaskForm({ onClose, task, projectId, defaultStatus }: Props) {
     },
   )
   const err = save.fieldErrors
+  // Deleting asks for a second click instead of stacking a confirm dialog on top of this one.
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const remove = useMut(() => tasksApi.remove(task!.id), {
+    invalidate: [['tasks'], ['kanban'], ['dashboard'], ['project']],
+    success: 'Task deleted',
+    onSuccess: onClose,
+  })
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -115,6 +128,18 @@ function TaskForm({ onClose, task, projectId, defaultStatus }: Props) {
       <Input label="Due date" type="date" value={form.due_date} onChange={set('due_date')} error={err.due_date} />
       <div className="sm:col-span-2">
         <ModalActions>
+          {task && (
+            <Button
+              variant={confirmDelete ? 'danger' : 'ghost'}
+              className={confirmDelete ? 'sm:mr-auto' : 'hover:text-danger sm:mr-auto'}
+              loading={remove.isPending}
+              onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}
+              onBlur={() => setConfirmDelete(false)}
+            >
+              {!remove.isPending && <Trash2 className="size-4" />}
+              {confirmDelete ? 'Click again to delete' : 'Delete task'}
+            </Button>
+          )}
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>

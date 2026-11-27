@@ -29,6 +29,7 @@ const MORE: NavItem[] = [
   { to: '/assistant', label: 'AI Assistant' },
   { to: '/activity', label: 'Activity' },
   { to: '/users', label: 'Users', adminOnly: true },
+  { to: '/admin', label: 'Administration', adminOnly: true },
 ]
 
 /** Closes a popover on outside click or Escape. */

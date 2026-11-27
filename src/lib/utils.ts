@@ -73,7 +73,7 @@ export function num(v: unknown, fallback = 0): number {
 }
 
 /** Roles arrive either as strings or as `{ name }` objects. */
-export function roleNames(user?: User | null): string[] {
+export function roleNames(user?: Pick<User, 'roles'> | null): string[] {
   return (user?.roles ?? [])
     .map((r) => (typeof r === 'string' ? r : isObj(r) && typeof r.name === 'string' ? r.name : ''))
     .filter(Boolean)

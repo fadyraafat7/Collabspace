@@ -44,3 +44,13 @@ export function useDocumentTitle(title: string) {
     document.title = `${title} | CollabSpace`
   }, [title])
 }
+
+/** The current time, refreshed every `intervalMs` so time-based labels stay current. */
+export function useNow(intervalMs = 60_000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(id)
+  }, [intervalMs])
+  return now
+}

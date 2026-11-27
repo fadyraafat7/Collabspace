@@ -2,6 +2,9 @@ import { api, http } from '@/lib/api'
 import type {
   Activity,
   AiAnswer,
+  AiSetting,
+  AiSettingValue,
+  AuditLog,
   AppNotification,
   AuthPayload,
   Dashboard,
@@ -20,6 +23,7 @@ import type {
   TaskStatus,
   Team,
   User,
+  UserReport,
 } from '@/types'
 
 type Params = Record<string, unknown>
@@ -44,6 +48,10 @@ export const authApi = {
   removeAvatar: () => api.delete('/auth/profile/avatar').then((r) => r.data.data as User),
   changePassword: (body: { current_password: string; password: string; password_confirmation: string }) =>
     http.put<null>('/auth/password', body),
+  /** Tasks assigned to the signed-in user. */
+  myTasks: (params?: Params) => http.list<Task>('/auth/profile/tasks', params),
+  /** Files the signed-in user uploaded. */
+  myFiles: (params?: Params) => http.list<FileItem>('/auth/profile/files', params),
 }
 
 export const dashboardApi = {
@@ -64,10 +72,11 @@ export const projectsApi = {
   messages: (id: ID, params?: Params) => http.list<Message>(`/projects/${id}/messages`, params),
   sendMessage: (id: ID, body: Body) => http.post<Message>(`/projects/${id}/messages`, body),
   markRead: (id: ID) => http.post(`/projects/${id}/messages/mark-read`),
+  unreadCount: (id: ID) => http.get<{ project_id: ID; unread_count: number }>(`/projects/${id}/messages/unread-count`),
 }
 
 export const messagesApi = {
-  update: (id: ID, message: string) => http.put<Message>(`/messages/${id}`, { message }),
+  update: (id: ID, message: string) => http.patch<Message>(`/messages/${id}`, { message }),
   remove: (id: ID) => http.del(`/messages/${id}`),
 }
 
@@ -76,6 +85,7 @@ export const tasksApi = {
   create: (body: Body) => http.post<Task>('/tasks', body),
   update: (id: ID, body: Body) => http.put<Task>(`/tasks/${id}`, body),
   setStatus: (id: ID, status: TaskStatus) => http.patch<Task>(`/tasks/${id}/status`, { status }),
+  assign: (id: ID, body: { assigned_to: ID | null; team_id?: ID | null }) => http.patch<Task>(`/tasks/${id}/assign`, body),
   remove: (id: ID) => http.del(`/tasks/${id}`),
 }
 
@@ -156,10 +166,23 @@ export const notificationsApi = {
   remove: (id: string) => http.del(`/notifications/${id}`),
 }
 
+/**
+ * Reports take a period: `{ period: 'year', year }`, `{ period: '6_months' }` or
+ * `{ period: 'custom', from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }`. Omitted = this year.
+ */
 export const reportsApi = {
-  projects: () => http.get<Record<string, unknown>>('/reports/projects'),
-  tasks: () => http.get<Record<string, unknown>>('/reports/tasks'),
-  teams: () => http.get<Record<string, unknown>>('/reports/teams'),
+  projects: (params?: Params) => http.get<Record<string, unknown>>('/reports/projects', params),
+  tasks: (params?: Params) => http.get<Record<string, unknown>>('/reports/tasks', params),
+  teams: (params?: Params) => http.get<Record<string, unknown>>('/reports/teams', params),
+  /** Productivity report for one user; without an id, for the signed-in user. */
+  user: (id?: ID, params?: Params) => http.get<UserReport>(id ? `/reports/users/${id}` : '/reports/users', params),
+}
+
+export const adminApi = {
+  aiSettings: () => http.get<AiSetting[]>('/ai/settings'),
+  updateAiSettings: (settings: { key: string; value: AiSettingValue }[]) =>
+    http.put<AiSetting[]>('/ai/settings', { settings }),
+  auditLogs: (params?: Params) => http.list<AuditLog>('/audit-logs', params),
 }
 
 export const miscApi = {

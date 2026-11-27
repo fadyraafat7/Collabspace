@@ -9,7 +9,7 @@ import { Card, EmptyState, Pagination, QueryState, SearchInput, Table } from '@/
 import { getErrorMessage } from '@/lib/api'
 import { useDebounced, useMut } from '@/lib/hooks'
 import { useProjectOptions } from '@/lib/options'
-import { filesApi } from '@/lib/services'
+import { authApi, filesApi } from '@/lib/services'
 import { cn, timeAgo } from '@/lib/utils'
 import type { FileItem, ID } from '@/types'
 
@@ -22,8 +22,11 @@ function iconFor(mime?: string | null) {
 const uploaderName = (f: FileItem) =>
   f.uploader?.name ?? (typeof f.uploaded_by === 'string' ? f.uploaded_by : f.uploaded_by?.name) ?? '—'
 
-/** File list with upload, download and delete. Scoped to a project when `projectId` is set. */
-export function FilesPanel({ projectId }: { projectId?: ID }) {
+/**
+ * File list with upload, download and delete. Scoped to a project when `projectId` is set;
+ * `mine` lists only the signed-in user's uploads (no upload box).
+ */
+export function FilesPanel({ projectId, mine }: { projectId?: ID; mine?: boolean }) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [dragging, setDragging] = useState(false)
@@ -33,11 +36,14 @@ export function FilesPanel({ projectId }: { projectId?: ID }) {
   const q = useDebounced(search)
   // The API requires every upload to belong to a project.
   const [target, setTarget] = useState('')
-  const projects = useProjectOptions(!projectId)
+  const projects = useProjectOptions(!projectId && !mine)
   const uploadTo = projectId ?? (target ? Number(target) : undefined)
 
   const params = { project_id: projectId, search: q, page }
-  const query = useQuery({ queryKey: ['files', params], queryFn: () => filesApi.list(params) })
+  const query = useQuery({
+    queryKey: ['files', mine ? 'mine' : 'all', params],
+    queryFn: () => (mine ? authApi.myFiles(params) : filesApi.list(params)),
+  })
 
   const upload = useMut(
     async (files: File[]) => {
@@ -76,6 +82,7 @@ export function FilesPanel({ projectId }: { projectId?: ID }) {
 
   return (
     <div className="space-y-4">
+      {!mine && (
       <div
         onDragOver={(e) => {
           e.preventDefault()
@@ -108,6 +115,7 @@ export function FilesPanel({ projectId }: { projectId?: ID }) {
         )}
         <input ref={inputRef} type="file" multiple hidden onChange={(e) => pick(e.target.files)} />
       </div>
+      )}
 
       <Card>
         <div className="flex items-center justify-between gap-3 px-5 py-3.5">
@@ -125,7 +133,7 @@ export function FilesPanel({ projectId }: { projectId?: ID }) {
         <QueryState
           query={query}
           isEmpty={(d) => d.items.length === 0}
-          empty={<EmptyState icon={FileIcon} title={q ? 'No files match your search' : 'No files yet'} message={q ? undefined : 'Upload the first file to get started.'} />}
+          empty={<EmptyState icon={FileIcon} title={q ? 'No files match your search' : 'No files yet'} message={q ? undefined : mine ? 'Files you upload to projects and tasks will show up here.' : 'Upload the first file to get started.'} />}
         >
           {({ items, meta }) => (
             <>

@@ -2,6 +2,7 @@ import { lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '@/layouts/AppLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
+import { AdminPage } from '@/pages/AdminPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { ForgotPasswordPage, ResetPasswordPage, VerifyCodePage } from '@/pages/auth/PasswordResetPages'
 import { RegisterPage } from '@/pages/auth/RegisterPage'
@@ -9,7 +10,8 @@ import { SocialCallbackPage } from '@/pages/auth/SocialCallbackPage'
 import { ChatsPage } from '@/pages/ChatsPage'
 import { MeetingDetailsPage } from '@/pages/meetings/MeetingDetailsPage'
 import { MeetingsPage } from '@/pages/meetings/MeetingsPage'
-import { ActivityPage, AssistantPage, FilesPage, NotFoundPage, NotificationsPage, SearchPage } from '@/pages/MiscPages'
+import { AssistantPage } from '@/pages/AssistantPage'
+import { ActivityPage, FilesPage, NotFoundPage, NotificationsPage, SearchPage } from '@/pages/MiscPages'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { ProjectsPage } from '@/pages/projects/ProjectsPage'
 import { TasksPage } from '@/pages/TasksPage'
@@ -52,6 +54,7 @@ export default function App() {
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/users" element={<UsersPage />} />
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>
 

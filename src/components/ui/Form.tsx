@@ -1,4 +1,4 @@
-import { Eye, EyeOff, type LucideIcon } from 'lucide-react'
+import { ChevronDown, Eye, EyeOff, type LucideIcon } from 'lucide-react'
 import {
   useId,
   useState,
@@ -205,5 +205,20 @@ export function CheckList<T extends number | string>({ label, options, value, on
         ))}
       </div>
     </fieldset>
+  )
+}
+
+/** Outlined pill dropdown used for the page's filter and sort controls. */
+export function PillSelect({ children, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { 'aria-label': string; children: ReactNode }) {
+  return (
+    <div className={cn('relative', className)}>
+      <select
+        className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-ink/25 bg-transparent pr-9 pl-3.5 text-[13px] font-medium text-ink outline-none hover:border-ink/40 focus:border-primary focus:ring-2 focus:ring-primary/10"
+        {...rest}
+      >
+        {children}
+      </select>
+      <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink" aria-hidden />
+    </div>
   )
 }

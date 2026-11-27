@@ -1,5 +1,5 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, Loader2, Search, type LucideIcon } from 'lucide-react'
-import type { HTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
+import { useState, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { getErrorMessage } from '@/lib/api'
 import { cn, initials } from '@/lib/utils'
@@ -96,17 +96,20 @@ interface AvatarProps {
 
 export function Avatar({ name, src, size = 'sm', className }: AvatarProps) {
   const color = avatarColors[[...(name ?? '')].reduce((a, c) => a + c.charCodeAt(0), 0) % avatarColors.length]
+  // Fall back to initials when the photo can't be loaded.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const showImage = !!src && failedSrc !== src
   return (
     <span
       title={name ?? undefined}
       className={cn(
         'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-white ring-2 ring-white',
         avatarSizes[size],
-        !src && color,
+        showImage ? 'bg-surface' : color,
         className,
       )}
     >
-      {src ? <img src={src} alt="" className="size-full object-cover" /> : initials(name)}
+      {showImage ? <img src={src} alt="" loading="lazy" onError={() => setFailedSrc(src)} className="size-full object-cover" /> : initials(name)}
     </span>
   )
 }

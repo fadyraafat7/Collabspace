@@ -1,14 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bell, CheckCheck, FolderOpen, Search, Send, Sparkles, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Bell, CheckCheck, FolderOpen, Search, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ActivityList } from '@/components/ActivityList'
 import { FilesPanel } from '@/components/FilesPanel'
 import { Button } from '@/components/ui/Button'
 import { FilterSelect } from '@/components/ui/Form'
-import { Card, EmptyState, PageHeader, Pagination, QueryState, Spinner } from '@/components/ui/Misc'
+import { Card, EmptyState, PageHeader, Pagination, QueryState } from '@/components/ui/Misc'
 import { useDocumentTitle, useMut } from '@/lib/hooks'
-import { useProjectOptions } from '@/lib/options'
 import { miscApi, notificationsApi } from '@/lib/services'
 import { cn, humanize, isObj, textOf, timeAgo } from '@/lib/utils'
 import { ACTIVITY_CATEGORIES } from '@/types'
@@ -187,130 +186,6 @@ export function SearchPage() {
           )}
         </QueryState>
       )}
-    </>
-  )
-}
-
-interface Turn {
-  role: 'user' | 'assistant'
-  text: string
-  actions?: string[]
-  failed?: boolean
-}
-
-const SUGGESTIONS = ['Which tasks are overdue?', 'Summarise the status of my projects', 'What meetings do I have this week?']
-
-export function AssistantPage() {
-  useDocumentTitle('AI Assistant')
-  const projects = useProjectOptions()
-  const [projectId, setProjectId] = useState('')
-  const [turns, setTurns] = useState<Turn[]>([])
-  const [text, setText] = useState('')
-  const bottomRef = useRef<HTMLDivElement>(null)
-
-  const ask = useMut((query: string) => miscApi.askAi(query, projectId ? Number(projectId) : null), {
-    silent: true,
-    onSuccess: (data) =>
-      setTurns((t) => [
-        ...t,
-        { role: 'assistant', text: data?.answer || 'I couldn’t find an answer to that.', actions: (data?.suggested_actions ?? []).map(textOf).filter(Boolean) },
-      ]),
-  })
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' })
-  }, [turns, ask.isPending])
-
-  const send = (query: string) => {
-    if (!query.trim() || ask.isPending) return
-    setTurns((t) => [...t, { role: 'user', text: query.trim() }])
-    setText('')
-    ask.mutate(query.trim(), {
-      onError: () => setTurns((t) => [...t, { role: 'assistant', text: 'The assistant is unavailable right now. Please try again.', failed: true }]),
-    })
-  }
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    send(text)
-  }
-
-  return (
-    <>
-      <PageHeader
-        title="AI Assistant"
-        subtitle="Ask about your projects, tasks, sprints and meetings."
-        actions={
-          <FilterSelect aria-label="Limit to a project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            <option value="">All projects</option>
-            {projects.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </FilterSelect>
-        }
-      />
-      <Card className="flex h-[calc(100svh-15rem)] min-h-96 flex-col overflow-hidden">
-        <div className="scrollbar-thin flex-1 overflow-y-auto p-5" aria-live="polite">
-          {turns.length === 0 ? (
-            <EmptyState
-              icon={Sparkles}
-              title="How can I help?"
-              message="Answers are grounded in your workspace data."
-              action={
-                <div className="flex flex-wrap justify-center gap-2">
-                  {SUGGESTIONS.map((s) => (
-                    <button key={s} onClick={() => send(s)} className="rounded-full border border-line px-3.5 py-1.5 text-[13px] text-ink hover:border-primary hover:text-primary">
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              }
-            />
-          ) : (
-            <ul className="mx-auto max-w-3xl space-y-4">
-              {turns.map((t, i) => (
-                <li key={i} className={cn('flex', t.role === 'user' && 'justify-end')}>
-                  <div
-                    className={cn(
-                      'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap',
-                      t.role === 'user' ? 'rounded-tr-sm bg-primary text-white' : 'rounded-tl-sm bg-surface text-ink',
-                      t.failed && 'bg-danger-soft text-danger',
-                    )}
-                  >
-                    {t.text}
-                    {!!t.actions?.length && (
-                      <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[13px] text-body">
-                        {t.actions.map((a, j) => (
-                          <li key={j}>{a}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </li>
-              ))}
-              {ask.isPending && (
-                <li className="flex items-center gap-2 text-[13px] text-body">
-                  <Spinner className="size-4" /> Thinking…
-                </li>
-              )}
-            </ul>
-          )}
-          <div ref={bottomRef} />
-        </div>
-        <form onSubmit={onSubmit} className="flex gap-2 border-t border-line p-3 sm:p-4">
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Ask a question…"
-            aria-label="Question"
-            className="h-10 flex-1 rounded-full border border-line bg-surface px-4 text-sm outline-none placeholder:text-muted focus:border-primary focus:bg-white"
-          />
-          <Button type="submit" size="icon" className="size-10" aria-label="Send" disabled={!text.trim() || ask.isPending}>
-            <Send className="size-4" />
-          </Button>
-        </form>
-      </Card>
     </>
   )
 }

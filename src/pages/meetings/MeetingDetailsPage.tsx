@@ -1,19 +1,37 @@
 import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
-import { ArrowLeft, CalendarDays, Check, Clock, ExternalLink, ListPlus, Pencil, Sparkles, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { CalendarDays, Check, ChevronRight, ClipboardList, Clock, ExternalLink, ListPlus, Pencil, Search, Sparkles, Trash2, Video } from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/Modal'
-import { Avatar, Badge, Card, CardHeader, EmptyState, QueryState, Tabs } from '@/components/ui/Misc'
-import { useDocumentTitle, useMut } from '@/lib/hooks'
+import { Avatar, AvatarStack, Badge, Card, CardHeader, EmptyState, QueryState } from '@/components/ui/Misc'
+import { useDocumentTitle, useMut, useNow } from '@/lib/hooks'
 import { meetingsApi } from '@/lib/services'
 import { useCanManage } from '@/context/AuthContext'
-import { formatDate, formatTime, textOf, timeAgo } from '@/lib/utils'
+import { cn, formatTime, textOf, timeAgo } from '@/lib/utils'
 import { MeetingFormModal } from '@/pages/meetings/MeetingFormModal'
 import type { ID, Meeting, MeetingComment } from '@/types'
 
 type Tab = 'summary' | 'notes' | 'comments'
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'summary', label: 'AI Summary' },
+  { value: 'notes', label: 'Note' },
+  { value: 'comments', label: 'Comments' },
+]
+
+const longDate = (v?: string) => {
+  if (!v) return '—'
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v)
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+}
+
+/** When the meeting starts/ends, from its date and HH:MM times (local time). */
+function meetingWindow(m: Meeting) {
+  const day = (m.meeting_date ?? m.date ?? '').slice(0, 10)
+  const at = (t?: string) => (day && t ? new Date(`${day}T${t.slice(0, 5)}:00`) : null)
+  return { start: at(m.start_time), end: at(m.end_time) }
+}
 
 export function MeetingDetailsPage() {
   const id = Number(useParams().id)
@@ -32,69 +50,87 @@ export function MeetingDetailsPage() {
 
   return (
     <>
-      <Link to="/meetings" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-body hover:text-ink">
-        <ArrowLeft className="size-4" /> All meetings
-      </Link>
       <QueryState query={query}>
         {(m) => (
           <>
-            <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-2xl font-semibold tracking-tight text-ink">{m.title}</h1>
-                  <Badge>{m.status}</Badge>
-                </div>
-                <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-body">
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarDays className="size-4" /> {formatDate(m.meeting_date)}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock className="size-4" /> {formatTime(m.start_time)} – {formatTime(m.end_time)}
-                  </span>
-                  {m.project && (
-                    <Link to={`/projects/${m.project.id}`} className="text-primary hover:underline">
-                      {m.project.name}
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+              <div className="min-w-0 space-y-5">
+                <div>
+                  <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1.5 text-[13px]">
+                    <Link to="/meetings" className="text-body hover:text-ink">
+                      Meetings
                     </Link>
-                  )}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                {m.meeting_link && (
-                  <a href={m.meeting_link} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover">
-                    Join <ExternalLink className="size-4" />
-                  </a>
-                )}
-                <Button variant="outline" size="icon" className={canManage ? 'size-10' : 'hidden'} aria-label="Edit meeting" onClick={() => setEditing(true)}>
-                  <Pencil className="size-4" />
-                </Button>
-                <Button variant="outline" size="icon" className={canManage ? 'size-10 hover:text-danger' : 'hidden'} aria-label="Delete meeting" onClick={() => setDeleting(true)}>
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            </div>
+                    <ChevronRight className="size-3.5 text-body" aria-hidden />
+                    <span className="max-w-72 truncate text-ink" aria-current="page">
+                      {m.title}
+                    </span>
+                  </nav>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <h1 className="text-[28px] leading-9 font-semibold tracking-tight text-ink">{m.title}</h1>
+                    <div className="flex items-center gap-2">
+                      <Badge>{m.status}</Badge>
+                      {canManage && (
+                        <>
+                          <Button variant="outline" size="icon" className="size-9" aria-label="Edit meeting" onClick={() => setEditing(true)}>
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button variant="outline" size="icon" className="size-9 hover:text-danger" aria-label="Delete meeting" onClick={() => setDeleting(true)}>
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-ink">
+                    {m.project && (
+                      <Link to={`/projects/${m.project.id}`} className="inline-flex items-center gap-2 hover:text-primary">
+                        <span className="flex size-7 items-center justify-center rounded-full bg-violet-soft text-violet">
+                          <ClipboardList className="size-3.5" aria-hidden />
+                        </span>
+                        {m.project.name}
+                      </Link>
+                    )}
+                    {!!m.participants?.length && <AvatarStack people={m.participants} max={6} />}
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      <CalendarDays className="size-4 text-body" aria-hidden /> {longDate(m.meeting_date ?? m.date)}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      <Clock className="size-4 text-body" aria-hidden /> {formatTime(m.start_time)} - {formatTime(m.end_time)}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="grid gap-5 lg:grid-cols-3">
-              <div className="min-w-0 lg:col-span-2">
-                {m.description && (
-                  <Card className="mb-5 p-5">
-                    <h2 className="mb-1.5 text-[15px] font-semibold">Agenda</h2>
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap text-body">{m.description}</p>
-                  </Card>
-                )}
-                <Tabs
-                  value={tab}
-                  onChange={setTab}
-                  tabs={[
-                    { value: 'summary', label: 'AI summary' },
-                    { value: 'notes', label: 'My notes' },
-                    { value: 'comments', label: 'Discussion' },
-                  ]}
-                />
-                {tab === 'summary' && <SummaryTab meetingId={id} />}
-                {tab === 'notes' && <NotesTab meetingId={id} />}
-                {tab === 'comments' && <CommentsTab meetingId={id} />}
+                <MeetingStage meeting={m} />
+
+                {m.description && <p className="text-sm leading-relaxed whitespace-pre-wrap text-body">{m.description}</p>}
+
+                <div>
+                  <div role="tablist" className="mb-2 flex gap-1">
+                    {TABS.map((t) => (
+                      <button
+                        key={t.value}
+                        role="tab"
+                        aria-selected={tab === t.value}
+                        onClick={() => setTab(t.value)}
+                        className={cn(
+                          'rounded-md px-4 py-1.5 text-[13px] transition-colors',
+                          tab === t.value ? 'bg-[#ececee] font-medium text-ink' : 'text-body hover:text-ink',
+                        )}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  {tab === 'summary' && <SummaryTab meetingId={id} />}
+                  {tab === 'notes' && <NotesTab meetingId={id} />}
+                  {tab === 'comments' && <CommentsTab meetingId={id} />}
+                </div>
               </div>
-              <Participants meeting={m} />
+
+              <div className="min-w-0 space-y-5">
+                <TranscriptPanel meeting={m} />
+                <Participants meeting={m} />
+              </div>
             </div>
             <MeetingFormModal open={editing} onClose={() => setEditing(false)} meeting={m} />
           </>
@@ -112,14 +148,203 @@ export function MeetingDetailsPage() {
   )
 }
 
+/**
+ * The design shows a recording here, but the API stores no recordings, so this panel
+ * shows where the meeting stands and how to join it instead of a fake player.
+ */
+function MeetingStage({ meeting: m }: { meeting: Meeting }) {
+  const { start, end } = meetingWindow(m)
+  const now = useNow()
+  const live = !!start && !!end && start.getTime() <= now && now <= end.getTime() && m.status !== 'Cancelled'
+  const upcoming = !!start && start.getTime() > now && m.status === 'Scheduled'
+  const ended = m.status === 'Completed' || (!!end && end.getTime() < now)
+  const canJoin = !!m.meeting_link && m.status !== 'Cancelled' && !ended
+  const startsIn = start ? Math.round((start.getTime() - now) / 60_000) : 0
+  const when =
+    startsIn < 60 ? `in ${startsIn} min` : startsIn < 1440 ? `in ${Math.round(startsIn / 60)} h` : `on ${start?.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}`
+
+  return (
+    <div className="relative flex aspect-[16/7] min-h-56 flex-col items-center justify-center overflow-hidden rounded-[20px] bg-gradient-to-br from-primary-dark via-[#1d2f6b] to-primary px-6 text-center text-white">
+      <div className="pointer-events-none absolute -top-16 -right-16 size-64 rounded-full bg-white/5" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-20 -left-10 size-72 rounded-full bg-white/5" aria-hidden />
+      <span className={cn('mb-4 flex size-16 items-center justify-center rounded-full', live ? 'bg-danger' : 'bg-white/15')}>
+        <Video className="size-7" aria-hidden />
+      </span>
+      {m.status === 'Cancelled' ? (
+        <p className="text-lg font-medium">This meeting was cancelled</p>
+      ) : live ? (
+        <>
+          <p className="text-lg font-medium">Happening now</p>
+          <p className="mt-1 text-sm text-white/75">The meeting started at {formatTime(m.start_time)}.</p>
+        </>
+      ) : upcoming ? (
+        <>
+          <p className="text-lg font-medium">Starts {when}</p>
+          <p className="mt-1 text-sm text-white/75">{m.participants_count ?? m.participants?.length ?? 0} people invited</p>
+        </>
+      ) : ended ? (
+        <>
+          <p className="text-lg font-medium">This meeting has ended</p>
+          <p className="mt-1 max-w-md text-sm text-white/75">Recordings aren't kept. Read the AI summary below, or paste the transcript on the right to generate one.</p>
+        </>
+      ) : (
+        <p className="text-lg font-medium">Scheduled</p>
+      )}
+      {canJoin && (
+        <a
+          href={m.meeting_link}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-primary hover:bg-white/90"
+        >
+          Join meeting <ExternalLink className="size-4" />
+        </a>
+      )}
+    </div>
+  )
+}
+
+interface TranscriptLine {
+  time?: string
+  speaker?: string
+  text: string
+}
+
+/** Reads lines like "00:40 Ahmed Hassan: text", "[01:23] Omar: text" or plain text. */
+function parseTranscript(raw: string): TranscriptLine[] {
+  const lines: TranscriptLine[] = []
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    const m = /^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[-–]?\s*)?(?:([^:\n]{1,40}?):\s+)?(.+)$/.exec(line)
+    if (!m) continue
+    const [, time, speaker, text] = m
+    // A line without a speaker continues the previous one.
+    if (!speaker && !time && lines.length) lines[lines.length - 1].text += ` ${text.trim()}`
+    else lines.push({ time, speaker: speaker?.trim(), text: text.trim() })
+  }
+  return lines
+}
+
+const transcriptKey = (id: ID) => `collabspace.transcript.${id}`
+
+/**
+ * The API takes a transcript only to generate the summary and doesn't keep it,
+ * so the pasted text is saved in this browser to read and search later.
+ */
+function TranscriptPanel({ meeting }: { meeting: Meeting }) {
+  const [saved, setSaved] = useState(() => localStorage.getItem(transcriptKey(meeting.id)) ?? '')
+  const [draft, setDraft] = useState(saved)
+  const [editing, setEditing] = useState(!saved)
+  const [q, setQ] = useState('')
+  const lines = useMemo(() => parseTranscript(saved), [saved])
+  const needle = q.trim().toLowerCase()
+  const shown = needle ? lines.filter((l) => `${l.speaker ?? ''} ${l.text}`.toLowerCase().includes(needle)) : lines
+  const people = meeting.participants ?? []
+  const avatarFor = (speaker?: string) =>
+    speaker ? people.find((p) => p.name.toLowerCase() === speaker.toLowerCase() || p.name.toLowerCase().startsWith(speaker.toLowerCase())) : undefined
+
+  const generate = useMut(() => meetingsApi.generateSummary(meeting.id, saved), {
+    invalidate: [['meeting', meeting.id, 'summary'], ['meeting', meeting.id]],
+    success: 'AI summary generated',
+  })
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    const text = draft.trim()
+    if (text) localStorage.setItem(transcriptKey(meeting.id), text)
+    else localStorage.removeItem(transcriptKey(meeting.id))
+    setSaved(text)
+    setEditing(!text)
+  }
+
+  return (
+    <Card className="flex max-h-[calc(100svh-7rem)] flex-col p-5 lg:sticky lg:top-20">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-xl font-medium text-ink">Meeting Transcript</h2>
+        {saved && !editing && (
+          <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setEditing(true)}>
+            <Pencil className="size-3.5" /> Edit
+          </Button>
+        )}
+      </div>
+
+      {editing ? (
+        <form onSubmit={save} className="flex flex-col">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={10}
+            aria-label="Transcript"
+            placeholder={'Paste the transcript, one line per speaker:\n00:01 Mohanad Wahib: Good morning everyone…\n00:40 Ahmed Hassan: I went through the new design…'}
+            className="w-full resize-y rounded-xl border border-line bg-surface px-3.5 py-3 text-[13px] leading-relaxed outline-none placeholder:text-muted focus:border-primary focus:bg-white"
+          />
+          <p className="mt-2 text-[11px] text-body">Saved in this browser only — the server uses it to write the summary but doesn't store it.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            {saved && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDraft(saved)
+                  setEditing(false)
+                }}
+              >
+                Cancel
+              </Button>
+            )}
+            <Button type="submit" size="sm" disabled={!draft.trim() && !saved}>
+              Save transcript
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div className="relative mb-4">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink" aria-hidden />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search Transcript"
+              aria-label="Search transcript"
+              className="h-10 w-full rounded-full bg-surface pr-3 pl-10 text-[13px] text-ink outline-none placeholder:text-ink focus:ring-2 focus:ring-primary/15"
+            />
+          </div>
+          <ol className="scrollbar-thin -mr-2 flex-1 space-y-4 overflow-y-auto pr-2">
+            {shown.length === 0 && <li className="py-6 text-center text-[13px] text-body">No lines match “{q}”.</li>}
+            {shown.map((l, i) => {
+              const person = avatarFor(l.speaker)
+              return (
+                <li key={i}>
+                  {(l.time || l.speaker) && (
+                    <div className="mb-1.5 flex items-center gap-2.5">
+                      {l.time && <span className="rounded-full border border-line px-2.5 py-0.5 text-[11px] text-ink tabular-nums">{l.time}</span>}
+                      {l.speaker && (
+                        <span className="flex items-center gap-2 text-[11px] text-ink">
+                          <Avatar name={person?.name ?? l.speaker} src={person?.avatar_url} size="xs" className="ring-0" />
+                          {l.speaker}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-[13px] leading-relaxed text-ink">{l.text}</p>
+                </li>
+              )
+            })}
+          </ol>
+          <Button className="mt-4 w-full rounded-xl" onClick={() => generate.mutate()} loading={generate.isPending}>
+            <Sparkles className="size-4" /> Generate AI summary
+          </Button>
+        </>
+      )}
+    </Card>
+  )
+}
+
 function Participants({ meeting }: { meeting: Meeting }) {
   const people = meeting.participants ?? []
-  const mark = useMut(
-    (v: { user_id: ID; attended: boolean }) => meetingsApi.attendance(meeting.id, [v]),
-    { invalidate: [['meeting', meeting.id]] },
-  )
+  const mark = useMut((v: { user_id: ID; attended: boolean }) => meetingsApi.attendance(meeting.id, [v]), { invalidate: [['meeting', meeting.id]] })
   return (
-    <Card className="self-start">
+    <Card>
       <CardHeader title={`Participants (${people.length})`} />
       {people.length === 0 ? (
         <EmptyState compact title="No participants" message="Edit the meeting to invite people." />
@@ -161,8 +386,8 @@ function BulletList({ title, items }: { title: string; items?: unknown[] }) {
   if (!lines.length) return null
   return (
     <div>
-      <h3 className="mb-1.5 text-[13px] font-semibold text-ink">{title}</h3>
-      <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-body marker:text-muted">
+      <h3 className="mb-2 text-lg font-medium text-ink">{title}</h3>
+      <ul className="list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-ink marker:text-ink">
         {lines.map((line, i) => (
           <li key={i}>{line}</li>
         ))}
@@ -183,8 +408,7 @@ function SummaryTab({ meetingId }: { meetingId: ID }) {
       }),
     retry: false,
   })
-  const [transcript, setTranscript] = useState('')
-  const generate = useMut(() => meetingsApi.generateSummary(meetingId, transcript.trim()), {
+  const generate = useMut(() => meetingsApi.generateSummary(meetingId), {
     invalidate: [key, ['meeting', meetingId]],
     success: 'Summary generated',
   })
@@ -196,46 +420,37 @@ function SummaryTab({ meetingId }: { meetingId: ID }) {
   return (
     <QueryState query={query}>
       {(s) => (
-        <Card className="space-y-5 p-5">
+        <div className="min-h-64 space-y-5 rounded-2xl bg-[#ececee]/60 p-5">
           {s?.summary ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-                  <Sparkles className="size-4 text-primary" /> Summary
-                  {s.generated_by_ai && <Badge tone="blue">AI generated</Badge>}
-                </h2>
+                <h2 className="text-[22px] font-medium text-ink">AI Generate Summary</h2>
                 {!!s.action_items?.length && (
                   <Button variant="outline" size="sm" onClick={() => createTasks.mutate()} loading={createTasks.isPending}>
                     <ListPlus className="size-4" /> Create tasks from action items
                   </Button>
                 )}
               </div>
-              <p className="text-sm leading-relaxed whitespace-pre-wrap text-body">{s.summary}</p>
-              <BulletList title="Decisions made" items={s.decisions_made} />
-              <BulletList title="Action items" items={s.action_items} />
+              <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-ink">{s.summary}</p>
+              <BulletList title="Key Points" items={s.decisions_made} />
+              <BulletList title="Action Items" items={s.action_items} />
               <BulletList title="Risks" items={s.risks} />
-              <BulletList title="Next steps" items={s.next_steps} />
+              <BulletList title="Next Steps" items={s.next_steps} />
             </>
           ) : (
-            <EmptyState compact icon={Sparkles} title="No summary yet" message="Paste the meeting transcript (optional) and let the AI write up decisions and action items." />
-          )}
-          <div className="border-t border-line pt-4">
-            <label htmlFor="transcript" className="mb-1.5 block text-[13px] font-medium text-ink">
-              Transcript <span className="font-normal text-body">(optional)</span>
-            </label>
-            <textarea
-              id="transcript"
-              rows={4}
-              value={transcript}
-              onChange={(e) => setTranscript(e.target.value)}
-              placeholder="Paste the meeting transcript or notes here…"
-              className="w-full resize-y rounded-[7px] border border-line px-3 py-2.5 text-sm outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/10"
+            <EmptyState
+              compact
+              icon={Sparkles}
+              title="No summary yet"
+              message="Paste the transcript on the right for the best result, or generate one from the meeting details."
+              action={
+                <Button size="sm" onClick={() => generate.mutate()} loading={generate.isPending}>
+                  <Sparkles className="size-4" /> Generate summary
+                </Button>
+              }
             />
-            <Button className="mt-3" onClick={() => generate.mutate()} loading={generate.isPending}>
-              <Sparkles className="size-4" /> {s?.summary ? 'Regenerate summary' : 'Generate summary'}
-            </Button>
-          </div>
-        </Card>
+          )}
+        </div>
       )}
     </QueryState>
   )

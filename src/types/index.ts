@@ -80,6 +80,7 @@ export interface Project {
   creator?: PersonRef
   teams?: Team[]
   teams_count?: number
+  files_count?: number
   tasks_count?: number
   completed_tasks_count?: number
   created_at?: string | null
@@ -276,4 +277,44 @@ export interface AiAnswer {
   answer: string
   suggested_actions?: unknown[]
   context_summary?: Record<string, number>
+}
+
+export interface UserReport {
+  user: PersonRef & { years_of_experience?: number; roles?: unknown[] }
+  tasks?: {
+    total_assigned: number
+    completed: number
+    in_progress: number
+    pending: number
+    overdue: number
+    completion_rate: number
+    on_time_rate: number
+  }
+  meetings?: { total_invited: number; attended: number; attendance_rate: number }
+  files?: { uploaded_count: number; total_size_bytes: number; formatted_size: string }
+  productivity?: { score: number; performance_level: string }
+  chart?: unknown
+}
+
+export type AiSettingValue = string | number | boolean | string[] | null
+
+export interface AiSetting {
+  id: ID
+  key: string
+  value: AiSettingValue
+  type: 'string' | 'integer' | 'boolean' | 'json'
+  description?: string | null
+  updated_by?: Ref | null
+  updated_at?: string | null
+}
+
+export interface AuditLog {
+  id: ID
+  category: string
+  action: string
+  description?: string | null
+  ip_address?: string | null
+  user?: PersonRef | null
+  payload?: Record<string, unknown> | null
+  created_at: string
 }

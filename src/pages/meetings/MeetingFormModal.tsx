@@ -13,25 +13,34 @@ interface Props {
   onClose: () => void
   meeting?: Meeting | null
   projectId?: ID
+  /** Pre-fills a new meeting, e.g. from the calendar slot that was clicked ("YYYY-MM-DD", "HH:MM"). */
+  defaults?: { date?: string; start?: string }
+}
+
+/** "09:00" + 30 min → "09:30". */
+const plusMinutes = (hhmm: string, minutes: number) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  const t = Math.min(h * 60 + m + minutes, 23 * 60 + 59)
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
 }
 
 export function MeetingFormModal(props: Props) {
   return (
     <Modal open={props.open} onClose={props.onClose} title={props.meeting ? 'Edit meeting' : 'Schedule meeting'}>
-      <MeetingForm key={props.meeting?.id ?? 'new'} {...props} />
+      <MeetingForm key={props.meeting?.id ?? `new-${props.defaults?.date ?? ''}-${props.defaults?.start ?? ''}`} {...props} />
     </Modal>
   )
 }
 
-function MeetingForm({ onClose, meeting, projectId }: Props) {
+function MeetingForm({ onClose, meeting, projectId, defaults }: Props) {
   const projects = useProjectOptions(!projectId && !meeting)
   const users = useUserOptions()
   const [form, setForm] = useState({
     title: meeting?.title ?? '',
     description: meeting?.description ?? '',
-    meeting_date: toDateInput(meeting?.meeting_date ?? meeting?.date),
-    start_time: toTimeInput(meeting?.start_time),
-    end_time: toTimeInput(meeting?.end_time),
+    meeting_date: toDateInput(meeting?.meeting_date ?? meeting?.date) || (defaults?.date ?? ''),
+    start_time: toTimeInput(meeting?.start_time) || (defaults?.start ?? ''),
+    end_time: toTimeInput(meeting?.end_time) || (defaults?.start ? plusMinutes(defaults.start, 30) : ''),
     meeting_link: meeting?.meeting_link ?? '',
     project_id: String(meeting?.project_id ?? projectId ?? ''),
     status: meeting?.status ?? 'Scheduled',
